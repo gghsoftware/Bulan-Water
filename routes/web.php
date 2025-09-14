@@ -24,6 +24,7 @@ Route::middleware('auth')->group(function () {
     Route::put('/profile',       [ProfileController::class, 'update'])->name('profile.update');
 });
 
+
 Route::middleware('auth')->group(function () {
     Route::get('/client/dashboard', [ClientDashboardController::class, 'index'])->name('client.dashboard');
 });

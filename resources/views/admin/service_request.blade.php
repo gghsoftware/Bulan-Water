@@ -13,7 +13,7 @@
 
 <div class="w-screen h-screen min-h-0 grid grid-rows-[auto,1fr,auto]">
 
-@include('admin.topbar')
+  @include('admin.topbar')
 
   <!-- Content row -->
   <div class="grid grid-cols-[18rem,1fr] min-h-0">
@@ -25,35 +25,48 @@
       <div class="mx-auto max-w-[1180px] px-6 md:px-10 py-8 md:py-10">
 
         <div class="flex flex-wrap items-center justify-between gap-3">
-          <h1 class="text-[#0B2B5B] font-extrabold leading-[1.05] text-[38px] md:text-[48px]">Service Requests</h1>
+          <h1 class="text-[#0B2B5B] font-extrabold leading-[1.05] text-[38px] md:text-[48px]">
+            Service Requests
+          </h1>
 
           <!-- Filters -->
           <form method="GET" class="flex flex-wrap gap-2">
-            <input type="text" name="q" value="{{ $q }}" placeholder="Search (name / ID / problem)"
+            <input type="text" name="q" value="{{ $q ?? '' }}" placeholder="Search (name / ID / problem)"
                    class="h-10 rounded-md border px-3" />
+
             <select name="urgency" class="h-10 rounded-md border px-3">
               <option value="">All urgency</option>
               @foreach(['low'=>'Low','medium'=>'Medium','high'=>'High'] as $k=>$v)
-                <option value="{{ $k }}" @selected($urgency===$k)>{{ $v }}</option>
+                <option value="{{ $k }}" @selected(($urgency ?? '')===$k)>{{ $v }}</option>
               @endforeach
             </select>
+
             <select name="status" class="h-10 rounded-md border px-3">
               <option value="">All status</option>
               @foreach(['open'=>'Open','assigned'=>'Assigned','in_progress'=>'In Progress','resolved'=>'Resolved','cancelled'=>'Cancelled'] as $k=>$v)
-                <option value="{{ $k }}" @selected($status===$k)>{{ $v }}</option>
+                <option value="{{ $k }}" @selected(($status ?? '')===$k)>{{ $v }}</option>
               @endforeach
             </select>
+
             <select name="sort" class="h-10 rounded-md border px-3">
-              <option value="recent"  @selected($sort==='recent')>Newest</option>
-              <option value="oldest"  @selected($sort==='oldest')>Oldest</option>
-              <option value="id"      @selected($sort==='id')>ID</option>
+              <option value="recent"  @selected(($sort ?? 'recent')==='recent')>Newest</option>
+              <option value="oldest"  @selected(($sort ?? 'recent')==='oldest')>Oldest</option>
+              <option value="id"      @selected(($sort ?? 'recent')==='id')>ID</option>
             </select>
+
+            <label class="inline-flex items-center gap-2 ml-2 text-sm">
+              <input type="checkbox" name="archived" value="1" @checked(request()->boolean('archived'))>
+              <span>Show Archived</span>
+            </label>
+
             <button class="h-10 px-4 rounded-md bg-[#2B6AC9] text-white font-semibold">Apply</button>
           </form>
         </div>
 
         @if(session('success'))
-          <div class="mt-4 rounded-lg border border-green-300 bg-green-50 p-3 text-green-800">{{ session('success') }}</div>
+          <div class="mt-4 rounded-lg border border-green-300 bg-green-50 p-3 text-green-800">
+            {{ session('success') }}
+          </div>
         @endif
 
         <!-- Table -->
@@ -67,7 +80,7 @@
                 <th class="px-2 py-3">Type of Problem</th>
                 <th class="px-2 py-3">Urgency</th>
                 <th class="px-2 py-3">Status</th>
-                <th class="px-2 py-3 w-48">Actions</th>
+                <th class="px-2 py-3 w-64">Actions</th>
               </tr>
             </thead>
             <tbody class="text-[18px] md:text-[19px]">
@@ -79,42 +92,67 @@
                   <td class="px-2 py-3 whitespace-nowrap">{{ $r->problem_type }}</td>
                   <td class="px-2 py-3">
                     <span class="inline-flex items-center gap-3">
-                      <span class="h-3.5 w-3.5 rounded-full {{ $r->urgency_color }}"></span>
+                      <span class="h-3.5 w-3.5 rounded-full {{ $r->urgency_color ?? match($r->urgency){'high'=>'bg-red-500','medium'=>'bg-yellow-500',default=>'bg-green-500'} }}"></span>
                       <span class="font-semibold capitalize">{{ $r->urgency }}</span>
                     </span>
                   </td>
-                  <td class="px-2 py-3 capitalize">{{ str_replace('_',' ', $r->status) }}</td>
+                  <td class="px-2 py-3 capitalize">
+                    {{ str_replace('_',' ', $r->status) }}
+                    @if(!empty($r->archived_at))
+                      <span class="ml-2 inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold text-gray-700 bg-gray-100">
+                        Archived
+                      </span>
+                    @endif
+                  </td>
+
                   <td class="px-2 py-3">
-  <div class="flex justify-center gap-2">
-    <a href="{{ route('service_requests.show', $r) }}"
-       class="inline-flex justify-center min-w-[70px] px-3 py-1.5 rounded-full border text-sm text-[#0B2B5B] hover:bg-gray-50">
-      View
-    </a>
-    <a href="{{ route('service_requests.edit', $r) }}"
-       class="inline-flex justify-center min-w-[70px] px-3 py-1.5 rounded-full bg-blue-600 text-white text-sm hover:brightness-105">
-      Edit
-    </a>
-    <form method="POST" action="{{ route('service_requests.destroy', $r) }}" 
-          onsubmit="return confirm('Delete this request?')">
-      @csrf @method('DELETE')
-      <button 
-        class="inline-flex justify-center min-w-[70px] px-3 py-1.5 rounded-full bg-red-600 text-white text-sm hover:brightness-105">
-        Delete
-      </button>
-    </form>
+  <div class="flex items-center gap-2">
+    <a href="{{ route('service_requests.show', $r) }}" class="px-4 py-2 rounded-md border text-sm font-semibold text-[#0B2B5B] hover:bg-gray-50">View</a>
+    <a href="{{ route('service_requests.edit', $r) }}" class="px-4 py-2 rounded-md bg-blue-600 text-white text-sm font-semibold hover:brightness-105">Edit</a>
+
+    @if(!$r->archived_at)
+      {{-- Archive (calls destroy) --}}
+      <form method="POST" action="{{ route('service_requests.destroy', $r) }}"
+            onsubmit="return confirm('Archive this request?')">
+        @csrf @method('DELETE')
+        <button class="px-4 py-2 rounded-md bg-amber-600 text-white text-sm font-semibold hover:brightness-105">
+          Archive
+        </button>
+      </form>
+    @else
+      {{-- Restore --}}
+      <form method="POST" action="{{ route('service_requests.restore', $r->id) }}"
+            onsubmit="return confirm('Restore this request?')">
+        @csrf
+        <button class="px-4 py-2 rounded-md bg-green-600 text-white text-sm font-semibold hover:brightness-105">
+          Restore
+        </button>
+      </form>
+
+      {{-- Permanent Delete --}}
+      <form method="POST" action="{{ route('service_requests.force', $r->id) }}"
+            onsubmit="return confirm('Permanently delete this request? This cannot be undone.')">
+        @csrf @method('DELETE')
+        <button class="px-4 py-2 rounded-md bg-red-600 text-white text-sm font-semibold hover:brightness-105">
+          Delete
+        </button>
+      </form>
+    @endif
   </div>
 </td>
 
                 </tr>
               @empty
-                <tr><td colspan="7" class="px-2 py-6 text-gray-500 text-center">No service requests found.</td></tr>
+                <tr>
+                  <td colspan="7" class="px-2 py-6 text-gray-500 text-center">No service requests found.</td>
+                </tr>
               @endforelse
             </tbody>
           </table>
         </div>
 
         <div class="mt-6">
-          {{ $requests->links() }}
+          {{ $requests->onEachSide(1)->links() }}
         </div>
       </div>
     </main>

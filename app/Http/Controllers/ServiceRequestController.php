@@ -14,14 +14,18 @@ use Illuminate\Support\Facades\DB;
 
 class ServiceRequestController extends Controller
 {
+  
     public function index(Request $request)
     {
-        $q       = $request->input('q');
-        $urgency = $request->input('urgency');
-        $status  = $request->input('status');
-        $sort    = $request->input('sort', 'recent');
-
+        $q        = $request->input('q');
+        $urgency  = $request->input('urgency');
+        $status   = $request->input('status');
+        $sort     = $request->input('sort', 'recent');
+        $archived = $request->boolean('archived', false);  
+    
         $requests = ServiceRequest::query()
+            ->when(!$archived, fn($qr) => $qr->notArchived())  
+            ->when($archived,  fn($qr) => $qr->archived())     
             ->when($q, fn($qr) => $qr->where(function($w) use ($q) {
                 $w->where('public_id','like',"%{$q}%")
                   ->orWhere('customer_name','like',"%{$q}%")
@@ -35,11 +39,11 @@ class ServiceRequestController extends Controller
                 fn($qr) => $sort === 'oldest' ? $qr->oldest() : $qr->orderBy('public_id')
             )
             ->paginate(12)
-            ->withQueryString();
-
+            ->withQueryString(); 
+    
         return view('admin.service_request', compact('requests', 'q', 'urgency', 'status', 'sort'));
     }
-
+    
     public function create()
     {
         $workers = $this->getActiveWorkers();
@@ -147,19 +151,43 @@ class ServiceRequestController extends Controller
                      ->with('success','Service request updated.');
 }
 
-    public function destroy(ServiceRequest $serviceRequest)
-    {
-        foreach ($serviceRequest->proofs ?? [] as $item) {
-            $fp = $item['file_path'] ?? null;
-            if ($fp && Storage::disk('public')->exists($fp)) {
-                Storage::disk('public')->delete($fp);
-            }
+  // app/Http/Controllers/ServiceRequestController.php
+
+public function destroy(ServiceRequest $serviceRequest)
+{
+    // ✅ ARCHIVE (do not delete files here)
+    $serviceRequest->archive();
+
+    return redirect()->route('service_requests.index')
+                     ->with('success','Service request archived.');
+}
+
+public function restore(int $id)
+{
+    $sr = ServiceRequest::where('id', $id)->firstOrFail();
+    $sr->restore();
+
+    return redirect()->route('service_requests.index')
+                     ->with('success','Service request restored.');
+}
+
+public function forceDelete(int $id)
+{
+    $sr = ServiceRequest::where('id', $id)->firstOrFail();
+
+    // (only for permanent delete) remove proof files
+    foreach ($sr->proofs ?? [] as $item) {
+        $fp = $item['file_path'] ?? null;
+        if ($fp && \Storage::disk('public')->exists($fp)) {
+            \Storage::disk('public')->delete($fp);
         }
-
-        $serviceRequest->delete();
-
-        return redirect()->route('service_requests.index')->with('success','Service request deleted.');
     }
+
+    $sr->delete(); // hard delete
+    return redirect()->route('service_requests.index')
+                     ->with('success','Service request permanently deleted.');
+}
+
 
     /**
      * Optional: admin "approve" action that puts request into 'assigned' and triggers auto-assign.

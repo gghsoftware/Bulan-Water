@@ -25,7 +25,8 @@ class ServiceRequest extends Model
         'finished_time',
         'proofs', // <— JSON column
         'feedback',
-        'remarks' 
+        'remarks',
+        'archived_at'
     ];
 
     protected $casts = [
@@ -33,7 +34,18 @@ class ServiceRequest extends Model
         'created_at'    => 'datetime',
         'updated_at'    => 'datetime',
         'proofs'        => 'array', // <— important
+        'archived_at'   => 'datetime',
     ];
+
+    public function scopeNotArchived($q) { return $q->whereNull('archived_at'); }
+    public function scopeArchived($q)    { return $q->whereNotNull('archived_at'); }
+
+    /* Helpers */
+    public function archive(): void { $this->update(['archived_at' => now()]); }
+    public function restore(): void { $this->update(['archived_at' => null]); }
+    public function isArchived(): bool { return !is_null($this->archived_at); }
+
+
 
     // (keep your existing helpers/accessors)
     protected function serviceWorkerIdHex(): Attribute

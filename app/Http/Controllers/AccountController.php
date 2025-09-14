@@ -12,11 +12,14 @@ class AccountController extends Controller
 {
     public function index(Request $request)
     {
-        $q     = trim((string) $request->query('q', ''));
-        $role  = $request->query('role');
-        $state = $request->query('status');
+        $q        = trim((string) $request->query('q', ''));
+        $role     = $request->query('role');
+        $state    = $request->query('status');   // active|inactive
+        $archived = $request->boolean('archived', false); // when true, show archived list
 
         $users = User::query()
+            ->when(!$archived, fn($qb) => $qb->notArchived())
+            ->when($archived, fn($qb) => $qb->archived())
             ->when($q !== '', function ($query) use ($q) {
                 $query->where(function ($w) use ($q) {
                     $w->where('public_id', 'like', "%{$q}%")
@@ -33,16 +36,12 @@ class AccountController extends Controller
             ->paginate(15)
             ->withQueryString();
 
-        // Force a safe, relative base for pagination (avoids malformed APP_URL)
         $users->withPath('/admin/accounts');
 
-        return view('admin.manage_accounts', compact('users', 'q', 'role', 'state'));
+        return view('admin.manage_accounts', compact('users', 'q', 'role', 'state', 'archived'));
     }
 
-    public function create()
-    {
-        return view('admin.create_account');
-    }
+    public function create() { return view('admin.create_account'); }
 
     public function store(Request $request)
     {
@@ -61,8 +60,8 @@ class AccountController extends Controller
         $binId    = pack('H*', str_replace('-', '', (string) Str::uuid()));
 
         $user = new User();
-        $user->id            = $binId;                 // binary(16)
-        $user->public_id     = $publicId;              // digits only
+        $user->id            = $binId;
+        $user->public_id     = $publicId;
         $user->role          = $data['role'];
         $user->status        = 'active';
         $user->email         = $data['email'] ?? null;
@@ -76,15 +75,11 @@ class AccountController extends Controller
             $request->file('photo')->store('avatars', 'public');
         }
 
-        // Relative redirect to avoid malformed base URL
-        return redirect( route('admin.accounts.index', [], false) )
+        return redirect(route('admin.accounts.index', [], false))
             ->with('success', "Account created: {$user->public_id}");
     }
 
-    public function edit(User $user)
-    {
-        return view('admin.edit_account', compact('user'));
-    }
+    public function edit(User $user) { return view('admin.edit_account', compact('user')); }
 
     public function update(Request $request, User $user)
     {
@@ -93,9 +88,7 @@ class AccountController extends Controller
             'full_name' => ['required','string','max:360'],
             'role'      => ['required', Rule::in(['admin','service_worker','user'])],
             'status'    => ['required', Rule::in(['active','inactive'])],
-            'email' => ['nullable', 'email:rfc', 'max:320',
-            Rule::unique('users','email')->ignore($user->public_id ?? null, 'public_id')
-        ],
+            'email'     => ['nullable','email:rfc','max:320', Rule::unique('users','email')->ignore($user->id, 'id')],
             'password'  => ['nullable','string','min:8'],
             'phone'     => ['nullable','string','max:32'],
             'address'   => ['nullable','string'],
@@ -129,25 +122,41 @@ class AccountController extends Controller
         $user->status = $user->status === 'active' ? 'inactive' : 'active';
         $user->save();
 
-        return redirect( route('admin.accounts.index', [], false) )
+        return redirect(route('admin.accounts.index', [], false))
             ->with('success', "Status updated for {$user->public_id} ({$user->status}).");
     }
 
+    // ARCHIVE (replaces DELETE)
     public function destroy(User $user)
     {
         $pid = $user->public_id;
-        $user->delete();
+        $user->archive(); // sets archived_at = now()
 
-        return redirect( route('admin.accounts.index', [], false) )
-            ->with('success', "Deleted account {$pid}.");
+        return redirect(route('admin.accounts.index', [], false))
+            ->with('success', "Archived account {$pid}.");
+    }
+
+    // Restore from archive
+    public function restore(User $user)
+    {
+        $user->restoreArchive();
+        return redirect(route('admin.accounts.index', [], false))
+            ->with('success', "Restored account {$user->public_id}.");
+    }
+
+    // Optional: hard delete (only for super-admins, if needed)
+    public function forceDelete(User $user)
+    {
+        $pid = $user->public_id;
+        $user->forceDelete(); // physical delete
+        return redirect(route('admin.accounts.index', [], false))
+            ->with('success', "Permanently deleted {$pid}.");
     }
 
     private function generatePublicId(): string
     {
-        // unique 4–6 digit ID
-        do {
-            $id = (string) random_int(1000, 999999);
-        } while (User::where('public_id', $id)->exists());
+        do { $id = (string) random_int(1000, 999999); }
+        while (User::where('public_id', $id)->exists());
         return $id;
     }
 }

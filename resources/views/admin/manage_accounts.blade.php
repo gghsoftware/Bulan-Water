@@ -20,15 +20,17 @@
 </head>
 <body class="bg-white overflow-hidden">
   <div class="w-screen h-screen min-h-0 grid grid-rows-[auto,1fr,auto]">
-@include('admin.topbar')
 
-<div class="grid grid-cols-[18rem,1fr] min-h-0">
-   @include('admin.sidebar', ['active' => 'service_requests'])
+    @include('admin.topbar')
 
+    <div class="grid grid-cols-[18rem,1fr] min-h-0">
+      @include('admin.sidebar', ['active' => 'service_requests'])
 
       <main class="overflow-auto bg-white">
         <div class="mx-auto max-w-[1200px] px-6 md:px-10 py-8 md:py-10">
-          <h1 class="text-[#0B2B5B] font-extrabold leading-tight text-4xl md:text-6xl mb-6">Manage Accounts</h1>
+          <h1 class="text-[#0B2B5B] font-extrabold leading-tight text-4xl md:text-6xl mb-6">
+            Manage Accounts
+          </h1>
 
           @if (session('success'))
             <div class="mb-4 rounded-lg border border-green-200 bg-green-50 text-green-800 px-4 py-3">
@@ -44,23 +46,33 @@
             Create New Account
           </a>
 
+          {{-- Filters --}}
           <form method="GET" class="mt-6 mb-4 flex flex-wrap gap-3">
             <input name="q" value="{{ request('q') }}" placeholder="Search name / ID / email / address"
                    class="h-11 flex-1 min-w-[240px] rounded-lg border border-[#9BB4F3] px-4 focus:outline-none focus:ring-2 focus:ring-[#2B6AC9]">
+
             <select name="role" class="h-11 rounded-lg border border-[#9BB4F3] px-3">
               <option value="">All roles</option>
               @foreach (['admin'=>'Admin','service_worker'=>'Service Worker','user'=>'User'] as $k=>$v)
                 <option value="{{ $k }}" @selected(request('role')===$k)>{{ $v }}</option>
               @endforeach
             </select>
+
             <select name="status" class="h-11 rounded-lg border border-[#9BB4F3] px-3">
               <option value="">All status</option>
               <option value="active"   @selected(request('status')==='active')>Active</option>
               <option value="inactive" @selected(request('status')==='inactive')>Inactive</option>
             </select>
+
+            <label class="inline-flex items-center gap-2 text-sm ml-2">
+              <input type="checkbox" name="archived" value="1" @checked(request()->boolean('archived'))>
+              <span>Show Archived</span>
+            </label>
+
             <button class="px-5 rounded-lg bg-[#05254C] text-white font-semibold">Filter</button>
           </form>
 
+          {{-- Table --}}
           <div class="mt-2 w-full overflow-x-auto rounded-lg border border-black/10">
             <table class="min-w-full divide-y divide-black/10">
               <thead class="bg-gray-50">
@@ -69,7 +81,7 @@
                   <th class="px-4 py-3 font-semibold text-gray-600">Role</th>
                   <th class="px-4 py-3 font-semibold text-gray-600">ID</th>
                   <th class="px-4 py-3 font-semibold text-gray-600">Status</th>
-                  <th class="px-4 py-3 font-semibold text-gray-600">Delete</th>
+                  <th class="px-4 py-3 font-semibold text-gray-600">Actions</th>
                 </tr>
               </thead>
               <tbody class="divide-y divide-black/5">
@@ -85,23 +97,53 @@
                     </td>
                     <td class="px-4 py-4 whitespace-nowrap">{{ $u->public_id }}</td>
                     <td class="px-4 py-4">
-                      <span class="status-pill {{ $u->status==='active' ? 'active' : '' }}" role="status">
+                      <span class="status-pill {{ $u->status==='active' ? 'active' : '' }}">
                         {{ ucfirst($u->status) }}
                       </span>
+                      @if($u->archived_at)
+                        <span class="ml-2 inline-flex items-center rounded-full border px-3 py-1 text-xs font-semibold text-gray-700 bg-gray-100">
+                          Archived
+                        </span>
+                      @endif
                     </td>
-          
+
                     <td class="px-4 py-4">
-                      <form method="POST" action="{{ route('admin.accounts.destroy', $u, false) }}"
-                            onsubmit="return confirm('Delete {{ $u->public_id }}?')">
-                        @csrf @method('DELETE')
-                        <button class="text-red-600 hover:text-red-700" type="submit" aria-label="Delete {{ $u->public_id }}">
-                          <i class="fas fa-trash"></i>
-                        </button>
-                      </form>
+                      <div class="flex items-center gap-3">
+                        @if(!$u->archived_at)
+                          {{-- Archive button --}}
+                          <form method="POST" action="{{ route('admin.accounts.destroy', $u, false) }}"
+                                onsubmit="return confirm('Archive {{ $u->public_id }}?')">
+                            @csrf @method('DELETE')
+                            <button class="text-amber-600 hover:text-amber-700" type="submit" aria-label="Archive {{ $u->public_id }}">
+                              <i class="fas fa-archive"></i>
+                            </button>
+                          </form>
+                        @else
+                          {{-- Restore button --}}
+                          <form method="POST" action="{{ route('admin.accounts.restore', $u, false) }}"
+                                onsubmit="return confirm('Restore {{ $u->public_id }}?')">
+                            @csrf
+                            <button class="text-green-600 hover:text-green-700" type="submit" aria-label="Restore {{ $u->public_id }}">
+                              <i class="fas fa-undo"></i>
+                            </button>
+                          </form>
+
+                          {{-- Optional: Permanently delete --}}
+                          <form method="POST" action="{{ route('admin.accounts.force', $u, false) }}"
+                                onsubmit="return confirm('Permanently delete {{ $u->public_id }}? This cannot be undone.')">
+                            @csrf @method('DELETE')
+                            <button class="text-red-600 hover:text-red-700" type="submit" aria-label="Permanently delete {{ $u->public_id }}">
+                              <i class="fas fa-trash"></i>
+                            </button>
+                          </form>
+                        @endif
+                      </div>
                     </td>
                   </tr>
                 @empty
-                  <tr><td colspan="6" class="px-4 py-6 text-center text-gray-500">No accounts found.</td></tr>
+                  <tr>
+                    <td colspan="6" class="px-4 py-6 text-center text-gray-500">No accounts found.</td>
+                  </tr>
                 @endforelse
               </tbody>
             </table>

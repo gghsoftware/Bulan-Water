@@ -4,39 +4,38 @@
 namespace App\Models;
 
 use Illuminate\Database\Eloquent\Model;
-use Illuminate\Database\Eloquent\Factories\HasFactory;
-use Illuminate\Support\Str;
+use Illuminate\Support\Facades\Storage;
 
 class Announcement extends Model
 {
-    use HasFactory;
+    protected $primaryKey = 'id';
+    public $incrementing  = false;     // UUID, not auto-increment
+    protected $keyType    = 'string';  // char(36)
 
-    // UUID primary key
-    protected $keyType = 'string';
-    public $incrementing = false;
-
-    protected $fillable = ['title', 'date', 'description', 'image_path'];
-
-    protected $casts = [
-        'date' => 'date',
-        'created_at' => 'datetime',
-        'updated_at' => 'datetime',
+    protected $fillable = [
+        'id','title','date','description','image_path','archived_at'
     ];
 
-    protected static function boot()
-    {
-        parent::boot();
+    protected $casts = [
+        'date'        => 'date',
+        'created_at'  => 'datetime',
+        'updated_at'  => 'datetime',
+        'archived_at' => 'datetime',
+    ];
 
-        static::creating(function ($model) {
-            if (empty($model->id)) {
-                $model->id = (string) Str::uuid();
-            }
-        });
-    }
+    // Scopes
+    public function scopeNotArchived($q) { return $q->whereNull('archived_at'); }
+    public function scopeArchived($q)    { return $q->whereNotNull('archived_at'); }
 
-    // Convenience accessor for full URL (if using 'public' disk)
+    // Helpers
+    public function archive(): void  { $this->update(['archived_at' => now()]); }
+    public function restore(): void  { $this->update(['archived_at' => null]); }
+    public function isArchived(): bool { return !is_null($this->archived_at); }
+
+    // Accessor for Blade
     public function getImageUrlAttribute(): ?string
     {
-        return $this->image_path ? asset('storage/' . $this->image_path) : null;
+        return $this->image_path ? Storage::disk('public')->url($this->image_path) : null;
     }
 }
+
